@@ -71,9 +71,10 @@ export function DesktopModalsProvider({ children }) {
   const [editFocusCover, setEditFocusCover] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const [profileSessionReady, setProfileSessionReady] = useState(false);
-  // Profile → Settings (or Language) should return to Profile, not leave the
-  // underlying page (e.g. /library?tab=collections) exposed after close.
-  const returnToProfileRef = useRef({ active: false, expanded: false });
+  // Ref so Profile's onClose always sees the live nested-overlay state
+  // (inline closures go stale across RAF / click fall-through).
+  const nestedOverlayRef = useRef(false);
+  nestedOverlayRef.current = settingsOpen || editOpen || languageOpen;
 
   // Restore profile overlay after refresh (modal state isn't in the URL).
   useLayoutEffect(() => {
@@ -90,16 +91,13 @@ export function DesktopModalsProvider({ children }) {
     writeProfileSession(profileOpen, profileExpanded);
   }, [profileOpen, profileExpanded, profileSessionReady]);
 
-  const restoreProfileIfNeeded = useCallback(() => {
-    if (!returnToProfileRef.current.active) return;
-    const expanded = returnToProfileRef.current.expanded;
-    returnToProfileRef.current = { active: false, expanded: false };
-    setProfileExpanded(expanded);
-    setProfileOpen(true);
+  const closeProfile = useCallback(() => {
+    if (nestedOverlayRef.current) return;
+    setProfileOpen(false);
+    setProfileExpanded(false);
   }, []);
 
   const openProfile = useCallback(() => {
-    returnToProfileRef.current = { active: false, expanded: false };
     setSettingsOpen(false);
     setEditOpen(false);
     setLanguageOpen(false);
@@ -107,22 +105,18 @@ export function DesktopModalsProvider({ children }) {
     setProfileOpen(true);
   }, []);
 
+  // Keep Profile mounted under Settings / Language / Edit so the page that
+  // was under Profile (e.g. a show detail) never flashes through the scrim.
   const openSettings = useCallback(() => {
-    if (profileOpen) {
-      returnToProfileRef.current = { active: true, expanded: profileExpanded };
-    }
-    setProfileOpen(false);
-    setProfileExpanded(false);
     setEditOpen(false);
     setLanguageOpen(false);
     setSettingsOpen(true);
-  }, [profileOpen, profileExpanded]);
+  }, []);
 
   const openEditProfile = useCallback((opts = {}) => {
     setSettingsOpen(false);
     setLanguageOpen(false);
     setEditFocusCover(Boolean(opts?.focusCover));
-    // Keep profile mounted underneath so the blurred scrim stays put.
     setEditOpen(true);
   }, []);
 
@@ -132,18 +126,12 @@ export function DesktopModalsProvider({ children }) {
   }, []);
 
   const openLanguageSettings = useCallback(() => {
-    if (profileOpen) {
-      returnToProfileRef.current = { active: true, expanded: profileExpanded };
-    }
-    setProfileOpen(false);
-    setProfileExpanded(false);
     setSettingsOpen(false);
     setEditOpen(false);
     setLanguageOpen(true);
-  }, [profileOpen, profileExpanded]);
+  }, []);
 
   const closeAll = useCallback(() => {
-    returnToProfileRef.current = { active: false, expanded: false };
     setProfileOpen(false);
     setProfileExpanded(false);
     setSettingsOpen(false);
@@ -151,7 +139,6 @@ export function DesktopModalsProvider({ children }) {
     setEditFocusCover(false);
     setLanguageOpen(false);
   }, []);
-
   const markReopenProfile = useCallback((destHref) => {
     try {
       sessionStorage.setItem(REOPEN_PROFILE_KEY, "1");
@@ -236,17 +223,14 @@ export function DesktopModalsProvider({ children }) {
         open={profileOpen}
         expanded={profileExpanded}
         onExpandedChange={setProfileExpanded}
-        onClose={() => {
-          setProfileOpen(false);
-          setProfileExpanded(false);
-        }}
+        // Nested overlays sit above Profile — ignore Escape / scrim close so
+        // Settings doesn't also collapse Profile and reveal the page under it.
+        suppressDismiss={settingsOpen || editOpen || languageOpen}
+        onClose={closeProfile}
       />
       <SettingsModal
         open={settingsOpen}
-        onClose={() => {
-          setSettingsOpen(false);
-          restoreProfileIfNeeded();
-        }}
+        onClose={() => setSettingsOpen(false)}
         onEditProfile={openEditProfile}
         onLanguageSettings={openLanguageSettings}
       />
@@ -257,10 +241,7 @@ export function DesktopModalsProvider({ children }) {
       />
       <LanguageSettingsModal
         open={languageOpen}
-        onClose={() => {
-          setLanguageOpen(false);
-          restoreProfileIfNeeded();
-        }}
+        onClose={() => setLanguageOpen(false)}
         onBack={() => {
           setLanguageOpen(false);
           setSettingsOpen(true);

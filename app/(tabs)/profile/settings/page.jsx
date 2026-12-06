@@ -55,12 +55,12 @@ export default function Page() {
   const isDesktop = useIsDesktopSettings();
   const { openSettings } = useDesktopModals();
 
-  // Desktop: open floating Settings over the current page and return to
-  // Profile so the screen behind never blanks out.
+  // Desktop: open the floating Settings card and undo this route so the
+  // page under Profile (show/library/etc.) stays put — never jump to /home.
   useEffect(() => {
     if (!isDesktop) return;
     openSettings();
-    router.replace("/home");
+    router.back();
   }, [isDesktop, openSettings, router]);
 
   const [theme, setTheme] = useState("dark"); // "dark" | "light" | "system"

@@ -32,6 +32,7 @@ export default function ProfileModal({
   onClose,
   expanded = false,
   onExpandedChange,
+  suppressDismiss = false,
 }) {
   const pathname = usePathname();
   const { user } = useAuth();
@@ -75,6 +76,7 @@ export default function ProfileModal({
       pathnameRef.current = pathname;
       return undefined;
     }
+    if (suppressDismiss) return undefined;
     if (pathnameRef.current === pathname) return undefined;
     pathnameRef.current = pathname;
     if (Date.now() - openedAtRef.current <= 500) return undefined;
@@ -89,12 +91,14 @@ export default function ProfileModal({
       window.cancelAnimationFrame(raf1);
       if (raf2) window.cancelAnimationFrame(raf2);
     };
-  }, [pathname, open, onClose]);
+  }, [pathname, open, onClose, suppressDismiss]);
 
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
       if (event.key !== "Escape") return;
+      // Nested Settings / Edit / Language own Escape while they're open.
+      if (suppressDismiss) return;
       if (expanded) {
         onExpandedChange?.(false);
         return;
@@ -108,7 +112,7 @@ export default function ProfileModal({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open, onClose, expanded, onExpandedChange]);
+  }, [open, onClose, expanded, onExpandedChange, suppressDismiss]);
 
   useEffect(() => {
     if (!open) return;
@@ -338,7 +342,10 @@ export default function ProfileModal({
     <div
       className={`profile-modal-scrim${expanded ? " is-expanded" : ""}`}
       role="presentation"
+      aria-hidden={suppressDismiss || undefined}
+      style={suppressDismiss ? { pointerEvents: "none" } : undefined}
       onClick={() => {
+        if (suppressDismiss) return;
         if (expanded) onExpandedChange?.(false);
         else onClose?.();
       }}
